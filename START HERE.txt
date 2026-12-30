@@ -1,0 +1,19 @@
+CAPE BUILDER
+A hero planner for City of Heroes: Homecoming
+
+1. Drag the "Cape Builder" folder out of the zip.
+2. Double-click "Cape Builder.exe". It checks for updates when it opens; the
+   version button, top right, turns yellow when there is a new one.
+3. If Windows says "Windows protected your PC": click More info, then Run anyway.
+   It says that because the program isn't code-signed.
+
+Needs Windows 10 or 11 with Microsoft Edge or Google Chrome.
+Your builds are saved in Documents\Cape Builder.
+Mids builds: click Open and pick the .mbd or .mxd file.
+
+New versions and source code: https://github.com/Kaplow/CapeBuilder
+
+Free software under the GNU GPL 3.0 (see LICENSE.txt), with no warranty.
+Calculations follow Mids Reborn by LoadedCamel and its team.
+Fan-made. Not affiliated with NCSOFT, Homecoming or Mids Reborn.
+City of Heroes, its game data and its icons belong to their owners.
