@@ -1,5 +1,9 @@
 # What's new
 
+## 1.3
+
+- Fixed: double-clicking a build in Windows, or using **Open with**, now opens that build instead of your last one. Works with Mids files (.mbd, .mxd) and Cape Builder files (.cape). If Cape Builder is already open, the build opens there, and it asks first if you have unsaved changes.
+
 ## 1.2
 
 - Cape Builder now checks for updates each time it opens. When there is a new version, the button at the top right turns yellow. To turn it off, untick **Check when it starts** in that menu.

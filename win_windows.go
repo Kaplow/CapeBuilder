@@ -27,6 +27,8 @@ var (
 	postMessage   = u32.NewProc("PostMessageW")
 	foreground    = u32.NewProc("GetForegroundWindow")
 	setForeground = u32.NewProc("SetForegroundWindow")
+	showWin       = u32.NewProc("ShowWindow")
+	isIconic      = u32.NewProc("IsIconic")
 	threadOf      = u32.NewProc("GetWindowThreadProcessId")
 	attach        = u32.NewProc("AttachThreadInput")
 	messageBox    = u32.NewProc("MessageBoxW")
@@ -115,6 +117,21 @@ func closeWindow() {
 			postMessage.Call(w, wmClose, 0, 0)
 			return
 		}
+	}
+}
+
+// showWindow brings the planner that is already open to the front.
+func showWindow() {
+	for _, w := range windows() {
+		o, _, _ := getWindow.Call(w, 4)
+		if v, _, _ := isVisible.Call(w); v == 0 || o != 0 || !isMain(w) {
+			continue
+		}
+		if m, _, _ := isIconic.Call(w); m != 0 {
+			showWin.Call(w, 9) // SW_RESTORE
+		}
+		setForeground.Call(w)
+		return
 	}
 }
 

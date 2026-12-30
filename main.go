@@ -45,6 +45,8 @@ type app struct {
 	ver, exe                    string
 	busy                        atomic.Bool
 	fresh                       atomic.Bool // a new version is in place
+	key                         string      // lets a second start hand over the file it was given
+	want                        chan string // builds Windows asked us to open
 }
 
 type state map[string]json.RawMessage
@@ -159,6 +161,13 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Write(icon)
 		return
 	}
+	if p == "handover" { // from a second start of this program, never from the page
+		b, e := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
+		if r.Method != "POST" || r.Header.Get("X-Cape-Key") != a.key || e != nil || !a.ask(string(b)) {
+			http.Error(w, "404 page not found", 404)
+		}
+		return
+	}
 	if !strings.HasPrefix(p, "api/") || r.Method != "POST" || r.Header.Get("X-Cape") != "1" {
 		http.Error(w, "404 page not found", 404)
 		return
@@ -175,6 +184,22 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	n, f := q.Get("n"), q.Get("p")
 	switch p {
 	case "ping":
+	case "want": // the page waits here for a build that was double-clicked in Windows
+		wait := 25 * time.Second
+		if q.Get("now") != "" {
+			wait = 0
+		}
+		select {
+		case s := <-a.want:
+			io.WriteString(w, s)
+		default:
+			select {
+			case s := <-a.want:
+				io.WriteString(w, s)
+			case <-r.Context().Done():
+			case <-time.After(wait):
+			}
+		}
 	case "closing": // the page is holding the window open to ask its own question
 		go keepOpen()
 	case "update":
@@ -257,6 +282,49 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.Error(w, "404 page not found", 404)
 	}
+}
+
+// picked is the build Windows started us with, as in a double-click or "Open with".
+func picked(args []string) string {
+	for _, s := range args {
+		p, e := filepath.Abs(s)
+		if e != nil {
+			continue
+		}
+		if i, e := os.Stat(p); e == nil && i.Mode().IsRegular() {
+			return p
+		}
+	}
+	return ""
+}
+
+// ask queues a build for the page to open.
+func (a *app) ask(p string) bool {
+	if i, e := os.Stat(p); e != nil || !i.Mode().IsRegular() {
+		return false
+	}
+	a.allow(p)
+	select {
+	case a.want <- p:
+		return true
+	default:
+		return false
+	}
+}
+
+// handOver gives the build to the Cape Builder that is already open.
+func handOver(u, key, p string) bool {
+	r, e := http.NewRequest("POST", u+"handover", strings.NewReader(p))
+	if e != nil {
+		return false
+	}
+	r.Header.Set("X-Cape-Key", key)
+	x, e := (&http.Client{Timeout: 5 * time.Second}).Do(r)
+	if e != nil {
+		return false
+	}
+	x.Body.Close()
+	return x.StatusCode == 200
 }
 
 func alive(u string) bool {
@@ -432,8 +500,13 @@ func main() {
 		}
 	}
 	rf, prof := filepath.Join(d, "running.txt"), filepath.Join(d, "window")
+	file := picked(os.Args[1:])
 	if b, e := os.ReadFile(rf); e == nil {
-		if u := string(b); strings.HasPrefix(u, "http://127.0.0.1:") && alive(u) {
+		if u, key, _ := strings.Cut(string(b), "\n"); strings.HasPrefix(u, "http://127.0.0.1:") && alive(u) {
+			if file != "" && handOver(u, key, file) {
+				showWindow()
+				return
+			}
 			if openWindow(u, prof) == nil {
 				openDefault(u)
 			}
@@ -445,17 +518,22 @@ func main() {
 		message("Cape Builder could not start: " + e.Error())
 		return
 	}
-	var k [16]byte
+	var k, k2 [16]byte
 	rand.Read(k[:])
+	rand.Read(k2[:])
 	a := &app{dir: filepath.Join(documents(), title), statePath: st, token: hex.EncodeToString(k[:]), host: l.Addr().String(),
-		page: bytes.Replace(page, []byte("</title>"), bytes.TrimSpace(bridge), 1), ok: map[string]bool{}}
+		page: bytes.Replace(page, []byte("</title>"), bytes.TrimSpace(bridge), 1), ok: map[string]bool{},
+		key: hex.EncodeToString(k2[:]), want: make(chan string, 16)}
 	a.ver = version(page)
 	a.exe, _ = os.Executable()
 	go sweep(a.exe)
 	a.allow(a.load().str("_f"))
+	if file != "" {
+		a.ask(file)
+	}
 	a.ping.Store(time.Now().UnixMilli())
 	u := fmt.Sprintf("http://%s/%s/", a.host, a.token)
-	os.WriteFile(rf, []byte(u), 0o600)
+	os.WriteFile(rf, []byte(u+"\n"+a.key), 0o600)
 	defer os.Remove(rf)
 	go http.Serve(l, a)
 	if os.Getenv("CAPE_TEST") != "" {

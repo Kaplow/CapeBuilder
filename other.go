@@ -24,3 +24,4 @@ func pickFile(save bool, cur, name string) (string, error) {
 func documents() string { return os.Getenv("CAPE_DOCS") }
 func keepOpen()         { fmt.Println("KEEPOPEN") }
 func closeWindow()      { fmt.Println("CLOSEWINDOW") }
+func showWindow()       { fmt.Println("SHOWWINDOW") }
